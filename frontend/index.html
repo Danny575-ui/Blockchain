@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Data → Blockchain (Ganache + Truffle)</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { padding: 2rem; }
+    .block-card { margin-bottom: 1rem; }
+    .hash { font-family: monospace; word-break: break-all; }
+  </style>
+</head>
+<body class="container">
+
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>Data → Blockchain (local)</h1>
+    <div>
+      <button id="connectMetaMask" class="btn btn-outline-primary btn-sm">Connect MetaMask</button>
+      <span id="mmAccount" class="ms-2 text-muted small"></span>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-body">
+      <h5 class="card-title">Add raw data</h5>
+      <textarea id="rawData" class="form-control mb-2" rows="3" placeholder="Paste any raw text here..."></textarea>
+      <div>
+        <button id="sendBtn" class="btn btn-primary">Hash & Store on Blockchain</button>
+        <span id="status" class="ms-3"></span>
+      </div>
+      <div class="mt-2 text-muted small">
+        This frontend will POST the data to the Python backend which will hash it and send a transaction to the smart contract on Ganache.
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <h4>Blocks</h4>
+    <div id="blocksList">Loading blocks…</div>
+  </div>
+
+<script>
+const API_BASE = ""; // if serving frontend from same host as backend, otherwise set e.g. http://127.0.0.1:5000
+
+async function fetchBlocks() {
+  const el = document.getElementById("blocksList");
+  el.innerHTML = "Loading blocks…";
+  try {
+    const res = await fetch((API_BASE || "") + "/blocks");
+    const j = await res.json();
+    if (!j.success) throw new Error(j.error || "failed");
+    const blocks = j.blocks || [];
+    if (blocks.length === 0) {
+      el.innerHTML = "<div class='text-muted'>No blocks found</div>";
+      return;
+    }
+    el.innerHTML = "";
+    // show newest first
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i];
+      const card = document.createElement("div");
+      card.className = "card block-card";
+      card.innerHTML = `
+        <div class="card-body">
+          <h6 class="card-subtitle mb-2 text-muted">Block #${b.id}</h6>
+          <div><strong>Hash:</strong> <span class="hash">${b.dataHash}</span></div>
+          <div class="mt-1"><strong>Timestamp:</strong> ${new Date(b.timestamp * 1000).toLocaleString()}</div>
+          <div class="mt-1"><strong>Sender:</strong> ${b.sender}</div>
+        </div>
+      `;
+      el.appendChild(card);
+    }
+  } catch (err) {
+    el.innerHTML = `<div class='text-danger'>Error loading blocks: ${err.message}</div>`;
+  }
+}
+
+document.getElementById("sendBtn").addEventListener("click", async () => {
+  const raw = document.getElementById("rawData").value.trim();
+  const status = document.getElementById("status");
+  if (!raw) {
+    status.innerText = "Enter some data first.";
+    return;
+  }
+  status.innerText = "Sending to backend…";
+  try {
+    const res = await fetch((API_BASE || "") + "/add-data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data: raw })
+    });
+    const j = await res.json();
+    if (!j.success) {
+      throw new Error(j.error || "failed");
+    }
+    status.innerText = `Stored in tx ${j.txHash}. Block #${j.block.id}`;
+    document.getElementById("rawData").value = "";
+    await fetchBlocks();
+  } catch (err) {
+    status.innerText = "Error: " + err.message;
+  }
+});
+
+// MetaMask connect (optional, read-only for convenience)
+document.getElementById("connectMetaMask").addEventListener("click", async () => {
+  if (!window.ethereum) {
+    alert("MetaMask not found. Install MetaMask to use wallet features.");
+    return;
+  }
+  try {
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    document.getElementById("mmAccount").innerText = accounts[0];
+  } catch (e) {
+    console.error(e);
+  }
+});
+
+// Load blocks on page load
+fetchBlocks();
+</script>
+
+</body>
+</html>
